@@ -1,0 +1,71 @@
+{
+  "name": "shutong",
+  "productName": "Shutong",
+  "version": "0.1.0",
+  "description": "书童: 只按你自己的资料回答、每句都标出处的笔记本, 用电脑上的千问",
+  "main": "src/main.js",
+  "private": true,
+  "author": "aizhang453-hash",
+  "scripts": {
+    "start": "electron .",
+    "test": "node --test test/",
+    "mac": "npm run helper && electron-builder --mac --arm64",
+    "helper": "mkdir -p build/bin && xcrun swiftc -parse-as-library -O -target arm64-apple-macos26 native/helper.swift -o build/bin/shutong-helper"
+  },
+  "dependencies": {
+    "@mozilla/readability": "^0.6.0",
+    "pdfjs-dist": "6.5.438"
+  },
+  "devDependencies": {
+    "electron": "45.8.2",
+    "electron-builder": "^26.18.0"
+  },
+  "build": {
+    "appId": "io.github.aizhang453-hash.shutong",
+    "productName": "Shutong",
+    "files": [
+      "src/**/*",
+      "!**/*.map",
+      "!node_modules/pdfjs-dist/types/**",
+      "!node_modules/pdfjs-dist/web/**",
+      "!node_modules/pdfjs-dist/image_decoders/**",
+      "!node_modules/pdfjs-dist/legacy/web/**",
+      "!node_modules/pdfjs-dist/legacy/image_decoders/**"
+    ],
+    "asarUnpack": [
+      "src/pdftext.js",
+      "node_modules/pdfjs-dist/**"
+    ],
+    "directories": {
+      "output": "dist.noindex"
+    },
+    "electronFuses": {
+      "runAsNode": false,
+      "enableNodeOptionsEnvironmentVariable": false,
+      "enableNodeCliInspectArguments": false,
+      "grantFileProtocolExtraPrivileges": false,
+      "enableEmbeddedAsarIntegrityValidation": true,
+      "onlyLoadAppFromAsar": true,
+      "resetAdHocDarwinSignature": true
+    },
+    "mac": {
+      "target": "dir",
+      "identity": null,
+      "category": "public.app-category.education",
+      "extendInfo": {
+        "LSHasLocalizedDisplayName": true
+      },
+      "extraResources": [
+        {
+          "from": "build/lproj",
+          "to": "."
+        },
+        {
+          "from": "build/bin",
+          "to": "bin"
+        }
+      ]
+    },
+    "icon": "build/icon.png"
+  }
+}

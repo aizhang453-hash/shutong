@@ -1,0 +1,65 @@
+<!DOCTYPE html>
+<html>
+<head>
+<meta charset="utf-8">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'wasm-unsafe-eval'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; worker-src 'self' blob:; connect-src 'self'; font-src 'self' data:">
+<link rel="stylesheet" href="app.css">
+<script src="strings.js"></script>
+<script type="module" src="app.js"></script>
+</head>
+<body>
+<header id="top">
+  <button id="back" class="icon" hidden><svg viewBox="0 0 24 24"><path d="M15 5l-7 7 7 7"/></svg></button>
+  <h1 id="title"></h1>
+  <button id="gear" class="icon"><svg viewBox="0 0 24 24"><path d="M18.3 10.0L21.2 10.1L21.2 13.9L18.3 14.0L17.8 15.1L19.8 17.2L17.2 19.8L15.1 17.8L14.0 18.3L13.9 21.2L10.1 21.2L10.0 18.3L8.9 17.8L6.8 19.8L4.2 17.2L6.2 15.1L5.7 14.0L2.8 13.9L2.8 10.1L5.7 10.0L6.2 8.9L4.2 6.8L6.8 4.2L8.9 6.2L10.0 5.7L10.1 2.8L13.9 2.8L14.0 5.7L15.1 6.2L17.2 4.2L19.8 6.8L17.8 8.9Z"/><circle cx="12" cy="12" r="2.8"/></svg></button>
+</header>
+
+<main id="home" hidden>
+  <div id="homeMsg" hidden></div>
+  <div id="cards"></div>
+</main>
+
+<main id="settings" hidden>
+  <div id="setBox"></div>
+</main>
+
+<main id="book" hidden>
+  <nav id="tabs"><button data-tab="sources"></button><button data-tab="chat"></button><button data-tab="studio"></button></nav>
+  <section id="left">
+    <div id="srcPane">
+      <div class="head"><h2 id="srcHead"></h2><button id="addBtn" class="pill"></button></div>
+      <label id="allPick" hidden><span></span><input type="checkbox" class="pick"></label>
+      <ul id="srcList"></ul>
+    </div>
+    <div id="viewer" hidden>
+      <div class="head"><button id="vBack" class="icon"><svg viewBox="0 0 24 24"><path d="M15 5l-7 7 7 7"/></svg></button><h2 id="vName"></h2><button id="vOpen" class="icon" hidden><svg viewBox="0 0 24 24"><path d="M14 4h6v6M20 4l-9 9M18 14v5a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1V7a1 1 0 0 1 1-1h5"/></svg></button></div>
+      <div id="vSum" hidden></div>
+      <div id="vBody"></div>
+    </div>
+  </section>
+  <section id="center">
+    <div class="head"><h2 id="chHead"></h2><button id="clearBtn" class="pill" hidden></button></div>
+    <div id="banner" hidden></div>
+    <div id="msgs"></div>
+    <form id="askForm">
+      <textarea id="q" rows="1"></textarea>
+      <button id="send" class="icon round" type="submit"><svg viewBox="0 0 24 24"><path d="M12 19V5M6 11l6-6 6 6"/></svg></button>
+    </form>
+  </section>
+  <section id="right">
+    <div id="stPane">
+      <div class="head"><h2 id="stHead"></h2></div>
+      <div id="tools"></div>
+      <div id="outs"></div>
+    </div>
+    <div id="stView" hidden>
+      <div class="head"><button id="stBack" class="icon"><svg viewBox="0 0 24 24"><path d="M15 5l-7 7 7 7"/></svg></button><h2 id="stName"></h2></div>
+      <div id="stBody"></div>
+    </div>
+  </section>
+</main>
+
+<div id="drop" hidden></div>
+<div id="modal" hidden></div>
+</body>
+</html>
