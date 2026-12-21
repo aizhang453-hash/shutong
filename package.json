@@ -1,7 +1,7 @@
 {
   "name": "shutong",
   "productName": "Shutong",
-  "version": "0.1.0",
+  "version": "0.1.1",
   "description": "书童: 只按你自己的资料回答、每句都标出处的笔记本, 用电脑上的千问",
   "main": "src/main.js",
   "private": true,

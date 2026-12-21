@@ -47,7 +47,6 @@
     stop: '停止',
     saveNote: '存成笔记',
     saved: '已存',
-    noNotes: '还没有笔记',
     studio: '书房',
     report: '报告',
     mindmap: '思维导图',
@@ -55,7 +54,6 @@
     note: '笔记',
     making: '正在生成…',
     makeFailed: m => `没生成出来：${m === 'empty' ? '千问没写出能用的大纲' : m}`,
-    noStudio: '生成的东西和存的笔记会放在这里',
     makeBusy: '上一个还没生成完',
     mmAsk: (x, up) => up ? `在「${up}」方面，资料里关于「${x}」说了什么？` : `资料里关于「${x}」说了什么？`,
 
@@ -142,7 +140,6 @@
     stop: 'Stop',
     saveNote: 'Save to notes',
     saved: 'Saved',
-    noNotes: 'No notes yet',
     studio: 'Studio',
     report: 'Reports',
     mindmap: 'Mind Map',
@@ -150,7 +147,6 @@
     note: 'Note',
     making: 'Generating…',
     makeFailed: m => `Couldn't generate: ${m === 'empty' ? 'the model did not write a usable outline' : m}`,
-    noStudio: 'Generated items and saved notes appear here',
     makeBusy: 'The last one is still being generated',
     mmAsk: (x, up) => up ? `In the context of "${up}", what do the sources say about "${x}"?` : `What do the sources say about "${x}"?`,
 

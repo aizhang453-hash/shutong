@@ -304,7 +304,6 @@ input.pick { flex: none; width: 16px; height: 16px; margin: 0 2px 0 0; accent-co
 .tool:hover:not(:disabled) { border-color: var(--accent); }
 .tool:disabled { opacity: .45; cursor: default; }
 #outs { flex: 1; overflow: auto; padding: 8px 8px 16px; border-top: 1px solid var(--line); }
-#outs .empty { color: var(--mute); font-size: 13px; padding: 10px 8px; text-align: center; }
 .out { position: relative; display: flex; align-items: center; gap: 10px; padding: 8px 8px; border-radius: 8px; cursor: default; }
 .out:hover { background: var(--line); }
 .out .ic { flex: none; width: 30px; height: 30px; border-radius: 7px; display: grid; place-items: center; background: var(--accent-soft); color: var(--accent); }

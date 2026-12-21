@@ -619,11 +619,10 @@ function outTitle(o) {
   return o.x.title || S.rTypes[o.x.type];
 }
 
+// 只有正在生成、没生成出来的才在名字下面写一行 (做好的不写: 名字和图标已经看得出是什么)
 function outSub(o) {
-  if (o.job) return o.job.error ? (o.job.error === 'busy' ? S.makeBusy : S.makeFailed(o.job.error)) : o.job.checking ? S.checking(...o.job.checking).replace(/\s*\d+\/\d+$/, '…') : S.making;
-  if (o.kind === 'note') return S.note;
-  if (o.kind === 'map') return S.mindmap;
-  return S.rTypes[o.x.type] || S.report;
+  if (!o.job) return '';
+  return o.job.error ? (o.job.error === 'busy' ? S.makeBusy : S.makeFailed(o.job.error)) : o.job.checking ? S.checking(...o.job.checking).replace(/\s*\d+\/\d+$/, '…') : S.making;
 }
 
 function renderStudio() {
@@ -631,7 +630,7 @@ function renderStudio() {
   $('stHead').textContent = S.studio;
   renderTools();
   const list = outList();
-  if (!list.length) { $('outs').replaceChildren(el('div', 'empty', S.noStudio)); return; }
+  if (!list.length) { $('outs').replaceChildren(); return; }
   $('outs').replaceChildren(...list.map(o => {
     const row = el('div', 'out');
     row.dataset.id = o.id;
@@ -640,7 +639,8 @@ function renderStudio() {
     const ic = el('span', 'ic' + (o.kind === 'note' ? ' note' : ''));
     ic.innerHTML = o.job && !o.job.error ? ICON.spin : KIND_ICON[o.kind];
     const meta = el('div', 'meta');
-    meta.append(el('div', 'name', outTitle(o)), el('div', 'sub' + (o.job && o.job.error ? ' bad' : ''), outSub(o)));
+    meta.append(el('div', 'name', outTitle(o)));
+    if (o.job) meta.append(el('div', 'sub' + (o.job.error ? ' bad' : ''), outSub(o)));
     const x = el('button', 'icon x');
     x.innerHTML = ICON.x;
     x.title = o.job && !o.job.error ? S.stop : S.delete;
