@@ -31,6 +31,8 @@ contextBridge.exposeInMainWorld('shutong', {
   make: (id, kind, type, job) => call('st:make', id, kind, type, job),
   stopMaking: id => call('st:stop', id),
   deleteItem: (id, itemId) => call('st:delete', id, itemId),
+  exportSlides: (id, itemId, fmt, sizes) => call('st:export', id, itemId, fmt, sizes),
+  shot: ipcRenderer.sendSync('shot'),
   menu: items => call('menu', items),
   lang: ipcRenderer.sendSync('lang'),
   getSettings: () => call('set:get'),

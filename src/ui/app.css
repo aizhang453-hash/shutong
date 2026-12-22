@@ -352,3 +352,41 @@ input.pick { flex: none; width: 16px; height: 16px; margin: 0 2px 0 0; accent-co
 .dlg .btns button { border: 1px solid var(--line); background: var(--card); border-radius: 8px; padding: 5px 16px; }
 .dlg .btns button.go { background: var(--accent); border-color: var(--accent); color: var(--bg); }
 .dlg .btns button.go:disabled { opacity: .4; cursor: default; }
+
+/* ---------- 幻灯片: 设计尺寸 1280×720, 按外框宽度缩放 (--k); 颜色固定 (深色模式也是纸的颜色, 跟导出的一样) ---------- */
+#stBody.slides { --k: .4; }
+.deck { max-width: 960px; margin: 0 auto; display: flex; flex-direction: column; gap: 14px; }
+.slw { position: relative; width: 100%; aspect-ratio: 16 / 9; overflow: hidden; border-radius: 6px; box-shadow: 0 0 0 1px rgba(0, 0, 0, .08), 0 2px 6px rgba(0, 0, 0, .08); }
+.slw .sl { transform: scale(var(--k)); transform-origin: 0 0; }
+.sl { position: absolute; left: 0; top: 0; width: 1280px; height: 720px; overflow: hidden; background: #faf8f3; color: #2b2823; transform-origin: 0 0; }
+.sl .st { position: absolute; left: 80px; top: 52px; width: 1120px; height: 104px; display: flex; align-items: flex-end; overflow: hidden; color: #23201b; font-size: 44px; font-weight: 700; line-height: 1.2; }
+.sl .stx { display: block; width: 100%; }
+.sl .rule { position: absolute; left: 80px; top: 176px; width: 64px; height: 5px; border-radius: 3px; background: #3d8c5c; }
+.sl .sb { position: absolute; left: 80px; top: 210px; width: 1120px; height: 440px; overflow: hidden; font-size: 34px; line-height: 1.45; }
+.sl .sb ul, .sl .sb ol { margin: 0; padding: 0; list-style: none; }
+.sl .sb li { position: relative; margin: 0 0 .55em; padding-left: 1.1em; }
+.sl .sb ul > li::before { content: ''; position: absolute; left: .12em; top: .58em; width: .32em; height: .32em; border-radius: 50%; background: #3d8c5c; }
+.sl .sb ol { counter-reset: n; }
+.sl .sb ol > li { counter-increment: n; }
+.sl .sb ol > li::before { content: counter(n) '.'; position: absolute; left: 0; color: #3d8c5c; font-weight: 600; }
+.sl .sb p { margin: 0 0 .55em; }
+.sl .sb h4 { margin: 0 0 .4em; font-size: 1em; }
+.sl .pn { position: absolute; right: 80px; bottom: 24px; color: #a29b8d; font-size: 18px; }
+.sl.cover { background: #2e5e43; color: #fbf8f1; }
+.sl.cover .st { top: 150px; height: 330px; color: #fbf8f1; font-size: 64px; line-height: 1.15; }
+.sl.cover .rule { top: 512px; width: 96px; height: 6px; background: #9fd3b1; }
+.sl .chip { min-width: 1.5em; height: 1.5em; padding: 0 .4em; margin: 0 .08em; border-radius: .75em; font-size: .62em; vertical-align: .22em; background: #e3efe6; color: #3d8c5c; }
+.sl .chip:hover, .sl .chip.on { background: #3d8c5c; color: #faf8f3; }
+.sl .flag { text-decoration-thickness: 2px; text-underline-offset: 6px; }
+#show { position: fixed; inset: 0; z-index: 100; background: #000; overflow: hidden; user-select: none; -webkit-app-region: no-drag; }
+#show.idle { cursor: none; }
+#printDeck { position: fixed; left: -30000px; top: 0; width: 1280px; }
+#printDeck .sl { position: relative; }
+@media print {
+  @page { size: 1280px 720px; margin: 0; }
+  html, body { height: auto !important; overflow: visible !important; display: block !important; background: none !important; }
+  body > *:not(#printDeck) { display: none !important; }
+  #printDeck { position: static; }
+  #printDeck .sl { break-after: page; }
+}
+

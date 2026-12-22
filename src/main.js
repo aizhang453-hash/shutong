@@ -19,6 +19,7 @@ const { fetchPage } = require('./web');
 const { BM25, tokens, normalize, retrieveAll, textLang } = require('./search');
 const { buildMessages, parseAnswer, foreignRuns, focusSpan, stripCites, supportFlag, checkMessages, readVerdicts, applyChecks, parsedText, NOT_FOUND, langOf: qLang } = require('./answer');
 const studio = require('./studio');
+const { makePptx } = require('./slides-export');
 const summary = require('./summary');
 
 const SHOT = process.env.SHUTONG_SHOT || ''; // 自动检查: 资料放临时文件夹, 窗口不显示
@@ -522,7 +523,7 @@ async function check(parsed, passages, lang, signal, onStep, { subset = false, c
     onStep(k, todo.length);
     let vs = [];
     try {
-      const text = await ollama.chat(checkMessages(part.map(contentOf), passages, lang, only), t => {
+      const text = await ollama.chat(checkMessages(part.map(x => (x.q ? x.q + ' ' : '') + contentOf(x)), passages, lang, only), t => {
         onStep(k + readVerdicts(t, part.length, passages.length).filter(Boolean).length, todo.length);
       }, signal, 24 * part.length + 40);
       vs = readVerdicts(text, part.length, passages.length);
@@ -717,6 +718,15 @@ async function make(nbId, kind, type, job) {
       const r = await check(parsed, passages, lang, ctrl.signal, (k, n) => send('studio', { id: nbId, job, checking: [k, n] }));
       if (ctrl.signal.aborted) throw new Error('aborted');
       Object.assign(item, { type, title, a: r.dropped ? parsedText(parsed) : body, refs, parsed });
+    } else if (kind === 'slides') {
+      const text = await ollama.chat(studio.slidesMessages(type, passages, lang), t => send('studio', { id: nbId, job, text: t, refs }), ctrl.signal, 2400);
+      const { title, body } = studio.splitTitle(text);
+      const parsed = parseAnswer(body, passages, { mark: true });
+      await check(parsed, passages, lang, ctrl.signal, (k, n) => send('studio', { id: nbId, job, checking: [k, n] }));
+      if (ctrl.signal.aborted) throw new Error('aborted');
+      const slides = studio.toSlides(parsed);
+      if (slides.length < 2) throw new Error('empty');
+      Object.assign(item, { type, title: title || nb.name, slides, refs });
     } else {
       const text = await ollama.chat(studio.mapMessages(passages, lang), t => send('studio', { id: nbId, job, text: t }), ctrl.signal, 1200);
       const tree = studio.parseOutline(text, nb.name);
@@ -881,6 +891,7 @@ function ipc() {
   const h = (ch, fn) => ipcMain.handle(ch, (e, ...a) => fn(...a));
   h('status', () => ollama.status());
   ipcMain.on('lang', e => { e.returnValue = langOf(); });
+  ipcMain.on('shot', e => { e.returnValue = !!SHOT; }); // 自动检查: 放映不真的铺满屏幕
   h('set:get', () => settingsView());
   h('set:set', patch => {
     const p = {};
@@ -1103,13 +1114,36 @@ function ipc() {
     return nb.notes;
   });
   h('st:make', async (id, kind, type, job) => {
-    if (!['report', 'map'].includes(kind) || kind === 'report' && !studio.TASKS[type]) return { error: 'bad' };
+    if (!['report', 'map', 'slides'].includes(kind) || kind === 'report' && !studio.TASKS[type] || kind === 'slides' && !studio.SLIDE_TASKS[type]) return { error: 'bad' };
     try { return { item: await make(id, kind, type, job) }; } catch (e) {
       const mk = e && e.name === 'AbortError' || String(e && e.message).includes('abort');
       return { error: mk ? 'stopped' : String(e && e.message || e) };
     }
   });
   h('st:stop', id => { const m = making.get(id); if (m) m.ctrl.abort(); return true; });
+  // 幻灯片导出: PDF 是把网页准备好的 #printDeck 打印出来; PPT 用界面量好的字号 (sizes)
+  h('st:export', async (id, itemId, fmt, sizes) => {
+    const nb = nbOf(id);
+    const item = nb.studio.find(x => x.id === itemId && x.kind === 'slides');
+    if (!item || !['pdf', 'pptx'].includes(fmt)) return { error: 'bad' };
+    const name = String(item.title || nb.name || 'slides').replace(/[\/\\:*?"<>|\u0000-\u001f]/g, ' ').replace(/\s+/g, ' ').trim().slice(0, 80) || 'slides';
+    let file;
+    if (SHOT) file = path.join(SHOT, 'export.' + fmt);
+    else {
+      const r = await dialog.showSaveDialog(win, { defaultPath: path.join(app.getPath('downloads'), `${name}.${fmt}`), filters: [{ name: fmt === 'pdf' ? 'PDF' : 'PowerPoint', extensions: [fmt] }] });
+      if (r.canceled || !r.filePath) return { canceled: true };
+      file = r.filePath;
+    }
+    try {
+      const data = fmt === 'pdf'
+        ? await win.webContents.printToPDF({ printBackground: true, preferCSSPageSize: true, margins: { marginType: 'none' } })
+        : await makePptx(item, Array.isArray(sizes) ? sizes.slice(0, 200).map(x => ({ t: +(x && x.t), b: +(x && x.b) })) : [], item.lang || 'zh');
+      fs.writeFileSync(file, data);
+      return { ok: true };
+    } catch (e) {
+      return { error: String(e && e.message || e) };
+    }
+  });
   h('st:delete', (id, itemId) => {
     const nb = nbOf(id);
     nb.studio = nb.studio.filter(x => x.id !== itemId);

@@ -621,3 +621,46 @@ test('回答里照抄的另一种语言整句', () => {
   assert.deepEqual(foreignRuns(zh, 'zh').map(x => x.text), ['Melvin Calvin and Andrew Benson, along with James Bassham, elucidated the path of carbon assimilation in plants']);
   assert.deepEqual(foreignRuns('The wall is long [1]. 西起甘肃嘉峪关，东至辽东虎山，全长8851.8公里 [2]. It starts at Jiayu Pass (嘉峪关).', 'en').map(x => x.text), ['西起甘肃嘉峪关，东至辽东虎山，全长8851.8公里']);
 });
+
+test('幻灯片: 大纲分成一页页, 空的页不要, 页标题去掉「第几页」', () => {
+  const { toSlides } = require('../src/studio');
+  const ps = [{ text: '期中考试在 10 月 14 日。迟交每天扣 10%。' }];
+  const parsed = parseAnswer('## 第 1 页：考试\n- 期中考试在 10 月 14 日 [1]\n## 空的\n## **迟交**\n- 迟交每天扣 10% [1]\n- 第二条 [1]', ps);
+  const s = toSlides(parsed);
+  assert.deepStrictEqual(s.map(x => x.t), ['考试', '迟交']);
+  assert.strictEqual(s[1].blocks.length, 2);
+  assert.deepStrictEqual(s[0].blocks[0].items[0].cites, [1]);
+});
+
+test('幻灯片: 做成 PPT 文件 (封面 + 每页, 字照写, 出处不要)', async () => {
+  const { makePptx } = require('../src/slides-export');
+  const { unzip } = require('../src/extract');
+  const item = { title: 'BIO 101 课程', type: 'points', slides: [
+    { t: '考试', blocks: [{ kind: 'li', items: [{ text: '期中考试在 **10 月 14 日**', cites: [1] }] }, { kind: 'li', items: [{ text: '带铅笔[2]', cites: [2] }] }] },
+    { t: 'Late policy', blocks: [{ kind: 'p', items: [{ text: 'Late work loses 10 percent.', cites: [1] }] }] },
+  ] };
+  const buf = await makePptx(item, [{ t: 60 }, { t: 44, b: 30 }, { t: 40, b: 28 }], 'zh');
+  const xml = unzip(buf);
+  assert.ok(xml('ppt/slides/slide3.xml') && !xml('ppt/slides/slide4.xml'), '三页');
+  assert.ok(xml('ppt/slides/slide1.xml').includes('BIO 101 课程'));
+  const s2 = xml('ppt/slides/slide2.xml');
+  assert.ok(s2.includes('期中考试在 ') && s2.includes('10 月 14 日') && s2.includes('带铅笔'));
+  assert.ok(!/\[\d\]/.test(s2), '出处不要');
+  assert.ok(s2.includes('sz="2250"'), '字号照量好的: 30 像素 = 22.5 磅');
+  assert.ok(xml('ppt/slides/slide3.xml').includes('Late work loses 10 percent.'));
+});
+
+test('核对自测题的答案: 连着题目一起看; 答案没依据的, 题目一起去掉', () => {
+  const { applyChecks, parsedText } = require('../src/answer');
+  const ps = [{ text: 'The midterm exam is on Wednesday, October 14. Homework is 20% of the grade.' }];
+  const p = parseAnswer('## Self-test\n1. **When is the midterm exam?**\nAnswer: Wednesday, October 14 [1]\n2. How much is homework?\nAnswer: 20% [1]\n3. Who teaches it?\nAnswer: Dr. Nobody Atall [1]\n## Glossary\nHomework is graded work [1].', ps, { mark: true });
+  const claims = p.blocks.flatMap(b => b.items.filter(x => x.claim));
+  assert.deepStrictEqual(claims.map(x => x.q || ''), ['When is the midterm exam?', 'How much is homework?', 'Who teaches it?', '']);
+  claims[2].drop = true;
+  assert.strictEqual(applyChecks(p), 1);
+  const t = parsedText(p);
+  assert.ok(t.includes('October 14') && t.includes('20%') && !t.includes('Who teaches'), t);
+  assert.ok(!/"(q|ask|claim|drop)"/.test(JSON.stringify(p)), '核对用的记号不留下');
+  // 没有要核对的时候 (对话里), 不记题目
+  assert.ok(!JSON.stringify(parseAnswer('What is it?\nAnswer: 20% [1]', ps)).includes('"q"'));
+});

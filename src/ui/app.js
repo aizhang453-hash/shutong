@@ -17,6 +17,7 @@ const ICON = {
   report: '<svg viewBox="0 0 24 24"><path d="M7 3h7l5 5v13H7z"/><path d="M14 3v5h5M10 12h6M10 16h6"/></svg>',
   map: '<svg viewBox="0 0 24 24"><rect x="2.5" y="9.5" width="6" height="5" rx="1.5"/><rect x="15.5" y="3.5" width="6" height="5" rx="1.5"/><rect x="15.5" y="15.5" width="6" height="5" rx="1.5"/><path d="M8.5 12h3m0 0V6h4m-4 6v6h4"/></svg>',
   note: '<svg viewBox="0 0 24 24"><path d="M6 4h12v16l-6-4-6 4z"/></svg>',
+  slides: '<svg viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="12" rx="1.5"/><path d="M12 16v4M8.5 20h7M7 8.5h6M7 11.5h9"/></svg>',
   spin: '<svg viewBox="0 0 24 24"><path d="M12 3a9 9 0 1 0 9 9"/></svg>',
   more: '<svg viewBox="0 0 24 24"><path d="M9 6l6 6-6 6"/></svg>',
   less: '<svg viewBox="0 0 24 24"><path d="M15 6l-6 6 6 6"/></svg>',
@@ -579,7 +580,7 @@ async function ask(asked) {
 
 // ---------- Studio ----------
 
-const KIND_ICON = { report: ICON.report, map: ICON.map, note: ICON.note };
+const KIND_ICON = { report: ICON.report, map: ICON.map, slides: ICON.slides, note: ICON.note };
 
 function renderTools() {
   if (!nb) return;
@@ -600,6 +601,10 @@ function renderTools() {
       if (pick) make('report', pick);
     }),
     tool('map', S.mindmap, () => make('map')),
+    tool('slides', S.slides, async () => {
+      const pick = await api.menu(Object.entries(S.sTypes).map(([id, label]) => ({ id, label })));
+      if (pick) make('slides', pick);
+    }),
   );
 }
 
@@ -613,9 +618,10 @@ function outList() {
 }
 
 function outTitle(o) {
-  if (o.job) return o.kind === 'map' ? S.mindmap : S.rTypes[o.job.type];
+  if (o.job) return o.kind === 'map' ? S.mindmap : o.kind === 'slides' ? S.slides : S.rTypes[o.job.type];
   if (o.kind === 'note') return o.x.q;
   if (o.kind === 'map') return o.x.title || S.mindmap;
+  if (o.kind === 'slides') return o.x.title || S.slides;
   return o.x.title || S.rTypes[o.x.type];
 }
 
@@ -700,6 +706,7 @@ function showChecking() {
 
 function closeOut() {
   openOut = null;
+  $('stPlay').hidden = $('stExport').hidden = true;
   $('stView').hidden = true;
   $('stPane').hidden = false;
   $('book').classList.remove('studio');
@@ -716,17 +723,20 @@ function showOut(id) {
   $('book').classList.add('studio');
   $('stName').textContent = outTitle(o);
   const body = $('stBody');
-  body.className = o.kind === 'map' && !o.job ? 'map' : '';
+  body.className = !o.job && (o.kind === 'map' || o.kind === 'slides') ? o.kind : '';
   body.scrollTop = 0;
+  $('stPlay').hidden = $('stExport').hidden = !(o.kind === 'slides' && !o.job);
   if (o.job) {
     const doc = el('div', 'doc wait');
-    if (o.kind === 'report' && o.job.text) renderStreaming(doc, o.job.text, o.job.refs);
+    if ((o.kind === 'report' || o.kind === 'slides') && o.job.text) renderStreaming(doc, o.job.text, o.job.refs);
     else doc.append(el('span', 'none', S.making));
     body.replaceChildren(doc);
     showChecking();
   } else if (o.kind === 'map') {
     body.replaceChildren();
     drawMap(body, o.x);
+  } else if (o.kind === 'slides') {
+    drawDeck(body, o.x);
   } else {
     const doc = el('div', 'doc');
     const a = el('div');
@@ -734,6 +744,155 @@ function showOut(id) {
     if (o.kind === 'note') doc.append(el('div', 'nq', o.x.q));
     doc.append(...a.childNodes);
     body.replaceChildren(doc);
+  }
+}
+
+// ---------- 幻灯片 ----------
+// 每页按设计尺寸 1280×720 排好 (字太多就把字号调小到装得下), 再按外框大小缩放。
+// 书房里的带出处 (点了看原文); 放映、导出的不带。
+
+const SL_W = 1280, SL_H = 720;
+
+// k = 0 是封面; 返回 .sl
+function slideEl(item, k, cites) {
+  const sl = el('div', 'sl' + (k === 0 ? ' cover' : '') + (item.type === 'detail' ? ' detail' : ''));
+  const st = el('div', 'st');
+  const stx = el('span', 'stx');
+  inline(stx, k === 0 ? item.title || '' : item.slides[k - 1].t);
+  st.append(stx);
+  sl.append(st, el('div', 'rule'));
+  if (k > 0) {
+    const sb = el('div', 'sb');
+    const sbx = el('div', 'sbx');
+    renderParsed(sbx, { blocks: item.slides[k - 1].blocks }, item.refs || []);
+    if (!cites) {
+      for (const c of sbx.querySelectorAll('.chip')) c.remove();
+      for (const f of sbx.querySelectorAll('.flag')) { f.className = ''; f.removeAttribute('title'); }
+    }
+    sb.append(sbx);
+    sl.append(sb, el('div', 'pn', String(k + 1)));
+  }
+  return sl;
+}
+
+// 在页面上了才量得出来; 返回这页用的字号 { t, b } (像素, 设计尺寸)
+function fitSlide(sl) {
+  const st = sl.querySelector('.st');
+  const stx = sl.querySelector('.stx');
+  let t = sl.classList.contains('cover') ? 64 : 44;
+  st.style.fontSize = t + 'px';
+  while (stx.offsetHeight > st.clientHeight + 1 && t > 24) st.style.fontSize = (t -= 2) + 'px';
+  const sb = sl.querySelector('.sb');
+  if (!sb) return { t };
+  const sbx = sl.querySelector('.sbx');
+  let b = sl.classList.contains('detail') ? 28 : 34;
+  sb.style.fontSize = b + 'px';
+  while (sbx.offsetHeight > sb.clientHeight + 1 && b > 14) sb.style.fontSize = (b -= 1) + 'px';
+  return { t, b };
+}
+
+const deckSize = new ResizeObserver(es => {
+  for (const e of es) {
+    const w = e.target.querySelector('.slw');
+    if (w && w.clientWidth) e.target.style.setProperty('--k', w.clientWidth / SL_W);
+  }
+});
+
+function drawDeck(host, item) {
+  const deck = el('div', 'deck');
+  const n = item.slides.length + 1;
+  const sls = [];
+  for (let k = 0; k < n; k++) {
+    const w = el('div', 'slw');
+    const sl = slideEl(item, k, true);
+    w.append(sl);
+    w.ondblclick = e => { if (!e.target.closest('.chip')) playDeck(item, k); };
+    deck.append(w);
+    sls.push(sl);
+  }
+  host.replaceChildren(deck);
+  sls.forEach(fitSlide);
+  deckSize.disconnect();
+  deckSize.observe(deck);
+}
+
+function openDeck() {
+  const o = outList().find(x => x.id === openOut);
+  return o && o.kind === 'slides' && !o.job ? o.x : null;
+}
+
+// 放映: 铺满屏幕, 一次一页; → 空格 点一下 下一页, ← 上一页, Esc 退出
+function playDeck(item, start = 0) {
+  if ($('show')) return;
+  const show = el('div');
+  show.id = 'show';
+  const n = item.slides.length + 1;
+  const sls = [];
+  for (let k = 0; k < n; k++) { const sl = slideEl(item, k, false); show.append(sl); sls.push(sl); }
+  document.body.append(show);
+  sls.forEach(fitSlide);
+  let at = Math.min(Math.max(0, start), n - 1);
+  const place = () => {
+    const k = Math.min(innerWidth / SL_W, innerHeight / SL_H);
+    const x = (innerWidth - SL_W * k) / 2, y = (innerHeight - SL_H * k) / 2;
+    sls.forEach((sl, i) => {
+      sl.hidden = i !== at;
+      sl.style.transform = `translate(${x}px, ${y}px) scale(${k})`;
+    });
+    show.dataset.at = at;
+  };
+  let idle = 0;
+  const wake = () => { show.classList.remove('idle'); clearTimeout(idle); idle = setTimeout(() => show.classList.add('idle'), 2000); };
+  const end = () => {
+    window.removeEventListener('keydown', key, true);
+    window.removeEventListener('resize', place);
+    document.removeEventListener('fullscreenchange', fs);
+    clearTimeout(idle);
+    show.remove();
+    if (document.fullscreenElement) document.exitFullscreen().catch(() => {});
+  };
+  const go = d => { if (at + d >= n) return end(); at = Math.max(0, at + d); place(); };
+  const key = e => {
+    if (['ArrowRight', 'ArrowDown', 'PageDown', ' ', 'Enter'].includes(e.key)) go(1);
+    else if (['ArrowLeft', 'ArrowUp', 'PageUp', 'Backspace'].includes(e.key)) go(-1);
+    else if (e.key === 'Home') { at = 0; place(); }
+    else if (e.key === 'End') { at = n - 1; place(); }
+    else if (e.key === 'Escape') end();
+    else return;
+    e.preventDefault();
+    e.stopPropagation();
+  };
+  const fs = () => { if (!document.fullscreenElement) end(); };
+  window.addEventListener('keydown', key, true);
+  window.addEventListener('resize', place);
+  show.onclick = () => go(1);
+  show.onmousemove = wake;
+  place();
+  wake();
+  if (!api.shot) show.requestFullscreen().then(() => document.addEventListener('fullscreenchange', fs)).catch(() => {});
+}
+
+// 导出: 先在看不见的地方按设计尺寸排好 (不带出处), PDF 打印它, PPT 用量好的字号
+async function exportDeck(fmt) {
+  const item = openDeck();
+  if (!item || $('printDeck')) return;
+  const box = el('div');
+  box.id = 'printDeck';
+  const sls = [];
+  for (let k = 0; k <= item.slides.length; k++) { const sl = slideEl(item, k, false); box.append(sl); sls.push(sl); }
+  document.body.append(box);
+  const sizes = sls.map(fitSlide);
+  let r;
+  try { r = await api.exportSlides(nb.id, item.id, fmt, sizes); } finally { box.remove(); }
+  if (r && r.error) {
+    await modal((dlg, done) => {
+      dlg.append(el('p', '', S.exportFailed(r.error)));
+      const row = el('div', 'btns');
+      const ok = el('button', 'go', S.ok);
+      ok.onclick = () => done(true);
+      row.append(ok);
+      dlg.append(row);
+    });
   }
 }
 
@@ -1041,6 +1200,13 @@ $('clearBtn').onclick = async () => {
   renderChat();
 };
 $('stBack').onclick = closeOut;
+$('stPlay').title = S.play;
+$('stExport').title = S.exportAs;
+$('stPlay').onclick = () => { const d = openDeck(); if (d) playDeck(d, 0); };
+$('stExport').onclick = async () => {
+  const fmt = await api.menu([{ id: 'pdf', label: 'PDF' }, { id: 'pptx', label: 'PPT' }]);
+  if (fmt) exportDeck(fmt);
+};
 for (const b of document.querySelectorAll('#tabs button')) {
   b.textContent = { sources: S.sources, chat: S.chat, studio: S.studio }[b.dataset.tab];
   b.onclick = () => showTab(b.dataset.tab);

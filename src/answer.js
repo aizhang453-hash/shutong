@@ -190,10 +190,13 @@ function parseAnswer(text, passages, { stopped = false, mark: toCheck = false } 
   // 下一行是「答：」的这行是题目 (学习指南的自测题), 不用出处
   const ANSWER = /^\s*(?:[-*•]\s*)?(?:\*\*)?(?:答|答案|Answer|A)\s*(?:\*\*)?\s*[：:]/i;
   const isQuestion = k => { for (let j = k + 1; j < lines.length; j++) if (lines[j].trim()) return ANSWER.test(lines[j]); return false; };
+  let asked = ''; // 上一行是题目时的题目: 核对答案要连着题目一起看 (单独一句「答：10 月 14 日」看不出在说什么)
   for (let k = 0; k < lines.length; k++) {
     let line = lines[k];
     if (!line.trim()) continue;
     const question = isQuestion(k);
+    const q = !question && ANSWER.test(line) ? asked : '';
+    asked = question ? stripCites(line).replace(/\*\*/g, '').replace(/^\s*(?:#{1,6}\s+|[-*•]\s+|\d+[.、)）]\s*)/, '').trim() : '';
     let kind = 'p';
     let mark = '';
     let m;
@@ -205,8 +208,9 @@ function parseAnswer(text, passages, { stopped = false, mark: toCheck = false } 
       const item = { text: s.text, cites: ok };
       if (notFound || stopped) return item;
       const content = s.text.replace(/\*\*/g, '').trim();
-      if (kind === 'h' || question || units(content) < 4 || /[：:？?]$/.test(content)) return item;
+      if (kind === 'h' || question || (units(content) < 4 && !(q && toCheck)) || /[：:？?]$/.test(content)) return item;
       if (toCheck) item.claim = true;
+      if (toCheck && q) item.q = q;
       if (!ok.length) item.flag = 'nocite';
       else {
         const f = supportFlag(content, ok.map(c => passages[c - 1].text));
@@ -222,7 +226,7 @@ function parseAnswer(text, passages, { stopped = false, mark: toCheck = false } 
       if (last.flag === 'nocite' && last.cites.length) delete last.flag;
       items.shift();
     }
-    if (items.length) blocks.push({ kind, mark, items });
+    if (items.length) blocks.push(toCheck && question ? { kind, mark, items, ask: true } : { kind, mark, items });
   }
   return { notFound, blocks };
 }
@@ -274,14 +278,19 @@ function readVerdicts(text, count, n) {
   return out;
 }
 
-// 核对完: 记了 drop 的句子去掉, 空了的列表项和下面没东西的小标题也去掉; 返回去掉了几句
+// 核对完: 记了 drop 的句子去掉, 空了的列表项和下面没东西的小标题也去掉 (自测题的答案整个去掉了, 题目也去掉); 返回去掉了几句
 function applyChecks(parsed) {
   let dropped = 0;
+  parsed.blocks = parsed.blocks.filter((b, i, all) => {
+    const lost = b.ask && all[i + 1] && all[i + 1].items.every(x => x.drop);
+    delete b.ask;
+    return !lost;
+  });
   for (const b of parsed.blocks) {
     const keep = b.items.filter(x => !x.drop);
     dropped += b.items.length - keep.length;
     b.items = keep;
-    for (const x of keep) delete x.claim;
+    for (const x of keep) { delete x.claim; delete x.q; }
   }
   parsed.blocks = parsed.blocks.filter(b => b.items.some(x => x.text.trim()));
   parsed.blocks = parsed.blocks.filter((b, i, all) => b.kind !== 'h' || (all[i + 1] && all[i + 1].kind !== 'h'));

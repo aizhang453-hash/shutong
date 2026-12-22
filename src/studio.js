@@ -172,6 +172,46 @@ function splitTitle(text) {
   return { title: '', body: String(text || '').trim() };
 }
 
+// ---------- 幻灯片 ----------
+// 千问照报告的规矩写 (每句标出处、写完核对), 格式是「# 标题」+ 每页「## 页标题」和下面的「- 」
+
+const SLIDE_TASKS = {
+  points: {
+    zh: '做一套幻灯片，给上台讲的人用，一共 6 到 10 页。每页先写「## 页标题」（不超过 14 个字），下面写 3 到 5 条「- 」要点；每条要点是简短的一句话，不超过 25 个字，末尾标出处。第一页概括这些资料讲什么，最后一页写总结。不要写「第几页」，不要写讲稿。',
+    en: 'Make a slide deck for someone presenting it, 6 to 10 slides in all. Each slide starts with "## Slide title" (at most 7 words), followed by 3 to 5 "- " points; each point is one short sentence of at most 15 words, ending with its source. The first slide gives an overview of what the sources cover, the last one sums up. Do not write slide numbers or speaker notes.',
+  },
+  detail: {
+    zh: '做一套幻灯片，给没人讲解、自己读的人看，一共 5 到 8 页。每页先写「## 页标题」（不超过 14 个字），下面写 2 到 4 条「- 」；每条是完整的一两句话，把这页的内容讲清楚，末尾标出处；每条都用「- 」开头，不要写成一大段。第一页概括这些资料讲什么，最后一页写总结。不要写「第几页」。',
+    en: 'Make a slide deck meant to be read without a presenter, 5 to 8 slides in all. Each slide starts with "## Slide title" (at most 7 words), followed by 2 to 4 "- " points; each point is one or two complete sentences that explain the slide clearly, ending with its source; start every point with "- " instead of writing a paragraph. The first slide gives an overview of what the sources cover, the last one sums up. Do not write slide numbers.',
+  },
+};
+
+function slidesMessages(type, passages, lang) {
+  const body = passages.map((p, i) => head(i + 1, p, lang) + '\n' + p.text.trim()).join('\n\n');
+  const label = lang === 'zh' ? ['资料：', '任务：'] : ['Sources:', 'Task:'];
+  return [
+    { role: 'system', content: RULES[lang] },
+    { role: 'user', content: `${label[0]}\n\n${body}\n\n${label[1]}${SLIDE_TASKS[type][lang]}` },
+  ];
+}
+
+// 核对过的大纲 (parseAnswer 的 blocks) → 每页 { t: 页标题, blocks }; 没有内容的页不要
+function toSlides(parsed) {
+  const slides = [];
+  let cur = null;
+  for (const b of parsed.blocks) {
+    if (b.kind === 'h') {
+      const t = stripCites(b.items.map(x => x.text).join('')).replace(/\*\*/g, '').replace(/^\s*(?:第\s*\d+\s*页|slide\s*\d+)\s*[：:.\-—]*\s*/i, '').trim();
+      cur = { t, blocks: [] };
+      slides.push(cur);
+    } else {
+      if (!cur) { cur = { t: '', blocks: [] }; slides.push(cur); }
+      cur.blocks.push(b);
+    }
+  }
+  return slides.filter(s => s.blocks.some(b => b.items.some(x => x.text.trim())));
+}
+
 // ---------- 思维导图 ----------
 
 const MAP_TASK = {
@@ -228,4 +268,4 @@ function countNodes(n) {
   return 1 + (n.c || []).reduce((a, x) => a + countNodes(x), 0);
 }
 
-module.exports = { estTokens, pickPassages, reportMessages, splitTitle, mapMessages, parseOutline, countNodes, TASKS };
+module.exports = { estTokens, pickPassages, reportMessages, splitTitle, mapMessages, parseOutline, countNodes, TASKS, SLIDE_TASKS, slidesMessages, toSlides };

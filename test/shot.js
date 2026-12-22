@@ -141,6 +141,12 @@ module.exports = function shot(win, { dir, nbOf, shotMenu, shotDirs, shotFiles, 
   const check = (name, ok, extra = '') => {
     results.push(!!ok);
     log(ok ? '对' : '错!', name, extra);
+    // SHUTONG_SHOT_STOP=<检查名的开头>: 查完这项就停 (只跑前面一部分)
+    if (process.env.SHUTONG_SHOT_STOP && name.startsWith(process.env.SHUTONG_SHOT_STOP)) {
+      const bad = results.filter(x => !x).length;
+      log(bad ? `错了 ${bad} 项 (只跑到这里, ${results.length} 项)` : `全部对 (只跑到这里, ${results.length} 项)`);
+      app.exit(0);
+    }
   };
   const js = code => win.webContents.executeJavaScript(code, true);
   const sleep = ms => new Promise(r => setTimeout(r, ms));
@@ -298,7 +304,7 @@ module.exports = function shot(win, { dir, nbOf, shotMenu, shotDirs, shotFiles, 
 
       // ---------- Studio: 学习指南、思维导图 ----------
       const stDone = n => `(async () => (await shutong.openNotebook(${JSON.stringify(id2)})).studio.length === ${n})()`;
-      check('Studio 两个方块能点', await js(`[...document.querySelectorAll('#tools .tool')].map(b => b.dataset.kind + (b.disabled ? '关' : '开')).join(',') === 'report开,map开'`));
+      check('Studio 三个方块能点', await js(`[...document.querySelectorAll('#tools .tool')].map(b => b.dataset.kind + (b.disabled ? '关' : '开')).join(',') === 'report开,map开,slides开'`));
       shotMenu.push('guide');
       await js(`document.querySelector('#tools .tool[data-kind=report]').click()`);
       check('点「报告」选学习指南: 列表里出现正在生成', await until(`document.querySelector('#outs .out.making') && document.querySelector('#tools .tool').disabled`, 5000));
@@ -314,6 +320,8 @@ module.exports = function shot(win, { dir, nbOf, shotMenu, shotDirs, shotFiles, 
       check('学习指南写完: 有标题、分几部分、每句带出处', repOk && rep.title && rep.heads.length >= 2 && rep.chips >= 5 && await js(stDone(1)) && flagged.length <= 2,
         `${((Date.now() - t0) / 1000).toFixed(0)} 秒; 标题「${rep.title}」; 小标题 ${JSON.stringify(rep.heads)}; 出处 ${rep.chips} 个; 划线 ${rep.flags} 句 ${JSON.stringify(flagged)}`);
       log('   学习指南:', rep.text.replace(/\s+/g, ' ').slice(0, 600));
+      const quiz = await js(`[...document.querySelectorAll('#stBody .doc > *')].map(x => x.textContent.trim()).filter(t => /^(答|答案|Answer)\\s*[：:]\\s*\\S/.test(t))`);
+      check('自测题的答案都在 (核对时没被删掉)', quiz.length >= 4, JSON.stringify(quiz).slice(0, 300));
       check('学习指南里有考试日期', /10\s*月\s*14|October 14|12\s*月\s*9|December 9/.test(rep.text));
       check('Studio 打开时右栏变宽', await js(`document.getElementById('book').classList.contains('studio') && document.getElementById('right').offsetWidth > 400`));
       await cap('14-学习指南');
@@ -349,6 +357,69 @@ module.exports = function shot(win, { dir, nbOf, shotMenu, shotDirs, shotFiles, 
       a = await js(lastAnswer);
       const lastQ = await js(`[...document.querySelectorAll('.msg .q')].pop().textContent`);
       check('点思维导图的一项: 到对话里问', mmDone && lastQ.includes(nodeText) && (a.chips > 0 || a.none), `${((Date.now() - t1) / 1000).toFixed(1)} 秒: 问「${lastQ}」答: ${a.text.replace(/\s+/g, ' ').slice(0, 160)}`);
+
+      // ---------- 幻灯片: 生成、打开、点出处、放映、导出 PDF 和 PPT ----------
+      shotMenu.push(/^zh/.test(await js('shutong.lang')) ? 'points' : 'detail'); // 中文界面试要点, 英文界面试详细
+      await js(`document.querySelector('#tools .tool[data-kind=slides]').click()`);
+      t0 = Date.now();
+      const slOk = await until(`!document.querySelector('#outs .out.making') && document.querySelectorAll('#outs .out[data-kind=slides]').length === 1`, 400000);
+      const deckItem = nbOf(id2).studio.find(x => x.kind === 'slides');
+      check('幻灯片生成了: 有封面标题、好几页、每页有内容', slOk && deckItem && deckItem.title && deckItem.slides.length >= 3 && deckItem.slides.every(s => s.t && s.blocks.length),
+        deckItem ? `${((Date.now() - t0) / 1000).toFixed(0)} 秒; 「${deckItem.title}」 ${deckItem.slides.length} 页: ${deckItem.slides.map(s => s.t + '(' + s.blocks.length + ')').join(' | ')}` : '没生成出来');
+      if (deckItem) log('   幻灯片:', deckItem.slides.map(s => s.t + '：' + s.blocks.map(b => b.items.map(x => x.text).join('')).join(' / ')).join(' ‖ ').slice(0, 900));
+      await js(`document.querySelector('#outs .out[data-kind=slides]').click()`);
+      await until(`document.querySelectorAll('#stBody .slw').length > 1`, 5000);
+      await sleep(300);
+      const dk = await js(`(() => { const ws = [...document.querySelectorAll('#stBody .slw')]; const r = ws[0].getBoundingClientRect(); return { n: ws.length, chips: document.querySelectorAll('#stBody .sl .chip').length, over: ws.filter(w => { const sb = w.querySelector('.sb'), x = w.querySelector('.sbx'), st = w.querySelector('.st'), t = w.querySelector('.stx'); return (sb && x.offsetHeight > sb.clientHeight + 1) || t.offsetHeight > st.clientHeight + 1; }).length, ratio: r.width / r.height, scaled: ws[0].querySelector('.sl').getBoundingClientRect().width, w: r.width, sizes: ws.map(w => (w.querySelector('.sb') || w.querySelector('.st')).style.fontSize).join(','), play: !document.getElementById('stPlay').hidden, exp: !document.getElementById('stExport').hidden }; })()`);
+      check('打开幻灯片: 封面加每页、16:9、字都装得下、带出处、有放映和导出', deckItem && dk.n === deckItem.slides.length + 1 && dk.chips >= deckItem.slides.length && dk.over === 0 && Math.abs(dk.ratio - 16 / 9) < 0.02 && Math.abs(dk.scaled - dk.w) < 2 && dk.play && dk.exp, JSON.stringify(dk));
+      await cap('25-幻灯片');
+      await js(`document.querySelector('#stBody .slw:nth-child(2)').scrollIntoView()`);
+      await cap('25b-幻灯片第二页');
+      await js(`document.querySelector('#stBody .sl .chip').click()`);
+      check('点幻灯片上的出处: 左边打开原文标黄', await until(`!document.getElementById('viewer').hidden && document.querySelector('#vBody .pg[data-drawn] .hl')`, 30000));
+      await js(`document.getElementById('vBack').click()`);
+      await js(`document.getElementById('stPlay').click()`);
+      await sleep(400);
+      const showOf = `(() => { const s = document.getElementById('show'); if (!s) return null; const v = [...s.querySelectorAll('.sl')].filter(x => !x.hidden); const r = v[0].getBoundingClientRect(); return { at: s.dataset.at, vis: v.length, chips: s.querySelectorAll('.chip').length, w: Math.round(r.width), h: Math.round(r.height), iw: innerWidth, ih: innerHeight }; })()`;
+      const sh1 = await js(showOf);
+      await cap('26-放映封面');
+      await js(`window.dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowRight' }))`);
+      const sh2 = await js(showOf);
+      await cap('26b-放映第二页');
+      await js(`document.getElementById('show').click()`);
+      const sh3 = await js(showOf);
+      await js(`window.dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowLeft' }))`);
+      const sh4 = await js(showOf);
+      await js(`window.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape' }))`);
+      const slGone = await js(`!document.getElementById('show')`);
+      check('放映: 一次一页、铺满、不带出处; → 和点一下下一页, ← 上一页, Esc 退出',
+        sh1 && sh1.at === '0' && sh1.vis === 1 && sh2.chips === 0 && (Math.abs(sh1.w - sh1.iw) < 2 || Math.abs(sh1.h - sh1.ih) < 2) && sh2.at === '1' && sh3.at === '2' && sh4.at === '1' && slGone,
+        `${JSON.stringify(sh1)} → ${sh2 && sh2.at} → ${sh3 && sh3.at} → ${sh4 && sh4.at} 退出 ${slGone}`);
+      const waitFile = async (f, ms) => { const end = Date.now() + ms; while (Date.now() < end) { if (fs.existsSync(f) && fs.statSync(f).size > 1000) return true; await sleep(200); } return false; };
+      for (const f of ['export.pdf', 'export.pptx']) fs.rmSync(path.join(dir, f), { force: true });
+      shotMenu.push('pdf');
+      await js(`document.getElementById('stExport').click()`);
+      const slPdfOk = await waitFile(path.join(dir, 'export.pdf'), 60000);
+      await until(`!document.getElementById('printDeck')`, 10000);
+      const slPdfBuf = slPdfOk ? fs.readFileSync(path.join(dir, 'export.pdf')) : Buffer.alloc(0);
+      const slPdfPages = (slPdfBuf.toString('latin1').match(/\/Type\s*\/Page[^s]/g) || []).length;
+      const slBox = (slPdfBuf.toString('latin1').match(/\/MediaBox\s*\[\s*0 0 ([\d.]+) ([\d.]+)/) || []).slice(1).map(Number);
+      check('导出 PDF: 一页一张幻灯片、16:9、看不见的排版拿掉了', slPdfOk && slPdfBuf.slice(0, 4).toString() === '%PDF' && deckItem && slPdfPages === deckItem.slides.length + 1 && slBox.length === 2 && Math.abs(slBox[0] / slBox[1] - 16 / 9) < 0.02 && await js(`!document.getElementById('printDeck')`),
+        `${slPdfBuf.length} 字节, ${slPdfPages} 页, 大小 ${slBox.join('×')}`);
+      shotMenu.push('pptx');
+      await js(`document.getElementById('stExport').click()`);
+      const slPptOk = await waitFile(path.join(dir, 'export.pptx'), 60000);
+      let pptSlides = 0, pptText = '';
+      if (slPptOk) {
+        await sleep(300);
+        const xml = require('../src/extract').unzip(fs.readFileSync(path.join(dir, 'export.pptx')));
+        while (xml(`ppt/slides/slide${pptSlides + 1}.xml`)) { pptText += xml(`ppt/slides/slide${pptSlides + 1}.xml`); pptSlides++; }
+      }
+      const firstPoint = deckItem ? deckItem.slides[0].blocks[0].items[0].text.replace(/\*\*/g, '').slice(0, 6) : '?';
+      check('导出 PPT: 封面加每页、字在里面、没有出处编号', slPptOk && deckItem && pptSlides === deckItem.slides.length + 1 && pptText.includes(firstPoint) && !/\[\d+\]/.test(pptText), `${pptSlides} 页; 第一条开头「${firstPoint}」`);
+      await js(`document.getElementById('stBack').click()`);
+      check('关掉幻灯片: 放映和导出按钮收起来', await js(`document.getElementById('stPlay').hidden && document.getElementById('stExport').hidden`));
+      await js(`document.querySelector('#outs .out[data-kind=map]').click()`); // 后面看窄窗口里的思维导图
 
       // 窗口拉窄: 三个分页
       win.setSize(800, 820);
